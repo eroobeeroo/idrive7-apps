@@ -194,6 +194,9 @@ mgu.run({
             keepFast() { if (!awake.off()) providers.want({ power: slots().indexOf('power') >= 0 || (settings.get('underline') || 'off') !== 'off', values: chosen() }); },
             indicator: () => live.indicator,
             night: () => live.night === true,
+            /** Parked (locked, nobody in it): the overlay hides regardless of lingering values or targets, so it
+             * never keeps a slot that would hold cluster-render on the KOMBI and stop the car sleeping. */
+            parked: () => awake.parked(),
         };
         let overlay = null, overlayError = null;
         try { overlay = startOverlay(ctx, src); } catch (e) { overlayError = String(e); log.warn('overlay: ' + e); }

@@ -384,7 +384,7 @@ function startOverlay(ctx, lv, opts) {
     }
 
     function tick() {
-        if (where() === 'off' || !place()) return hide();
+        if (where() === 'off' || !place() || (lv.parked && lv.parked())) return hide();
         const t = ctx.theme(), p = lv.power ? lv.power(t) : null, pw = p && G.isNum(p.kw) ? p : null;
         const tg0 = place().target, under = lv.under ? lv.under(tg0) : null;
         const extras = lv.extras ? (lv.extras(t) || []).filter((e) => e && e.text !== '--') : [];
@@ -430,7 +430,7 @@ function startOverlay(ctx, lv, opts) {
     };
     const si = opts.setInterval || setInterval, ci = opts.clearInterval || clearInterval;
     const poll = si(() => { watch(); readStatus(); }, POLL_MS);
-    const draw = si(() => { if (where() !== 'off' && place()) { lv.keepFast(); tick(); } else hide(); }, FRAME_MS);
+    const draw = si(() => { if (where() !== 'off' && place() && !(lv.parked && lv.parked())) { lv.keepFast(); tick(); } else hide(); }, FRAME_MS);
     watch();
     readStatus();
     process.on('exit', () => { hide(); });
@@ -460,7 +460,7 @@ function startOverlay(ctx, lv, opts) {
         lastPhase = null;
     }
     function arrowTick() {
-        const dir = signalsOn() ? lv.indicator() || 'off' : 'off';
+        const dir = (signalsOn() && !(lv.parked && lv.parked())) ? lv.indicator() || 'off' : 'off';
         const tm = now();
         if (dir === 'off') {
             // the arrows go a moment after the stalk is let go (no flicker between flashes on tap-blink)

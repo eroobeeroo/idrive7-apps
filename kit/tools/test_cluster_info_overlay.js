@@ -93,8 +93,8 @@ class FakeCR extends EventEmitter {
     const log = { info: (m) => logs.push(m), warn: (m) => logs.push('WARN ' + m) };
     let kw = 18, fast = 0, t = 1e6;
     let ind = 'off';
-    const lv = { power: () => (kw === null ? null : pw(kw)), limits: () => ({ outMax: 100, inMax: 60 }), keepFast: () => { fast++; }, indicator: () => ind, night: () => night, extras: () => extras };
-    let night = false, extras = [];
+    const lv = { power: () => (kw === null ? null : pw(kw)), limits: () => ({ outMax: 100, inMax: 60 }), keepFast: () => { fast++; }, indicator: () => ind, night: () => night, extras: () => extras, parked: () => parked };
+    let night = false, extras = [], parked = false;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms || 30));
     const ov = startOverlay({ settings, log, theme: () => theme }, lv, { statusPath: status, ClusterRender: FakeCR, now: () => t, setInterval: () => 0, clearInterval: () => {} });
     const step = async () => { ov._read(); await wait(); };
@@ -136,6 +136,15 @@ class FakeCR extends EventEmitter {
     check('no reading (parked): hidden', () => { assert.strictEqual(ov.shown(), false); assert.strictEqual([...cr.layers.values()][0].visible, false); });
     kw = 5; t += 300; ov._tick();
     check('a reading again: shown', () => assert(ov.shown()));
+
+    // Parked (locked, nobody in it): hidden even with a live reading, so it never holds the panel while asleep.
+    parked = true; t += 300; ov._tick();
+    check('parked with a live reading: hidden (never holds the panel while asleep)', () => {
+        assert.strictEqual(ov.shown(), false);
+        assert.strictEqual([...cr.layers.values()][0].visible, false);
+    });
+    parked = false; t += 300; ov._tick();
+    check('unparked: shown again', () => assert(ov.shown()));
 
     write({ state: 'showing', target: 'hud', hud_width_pct: 0 });
     await step();
