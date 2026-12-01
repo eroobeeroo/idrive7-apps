@@ -35,14 +35,30 @@ function tail(file, lines) {
 
 /** Another app's log beside this one (oap_<uid>/data/<id>.log), when this app can read it. */
 function siblingLog(dataDir, id, lines) {
-    try {
-        const root = path.join(dataDir, '..', '..');
-        for (const d of fs.readdirSync(root)) {
-            const f = path.join(root, d, 'data', id + '.log');
-            if (fs.existsSync(f)) return tail(f, lines);
+    // Apps keep their log in different places (kit/runtime apps: <app>/data; Cluster+'s flat kit: one level up,
+    // or the process's cwd), so look for <id>.log a few folders around this app's data, at most a few levels deep.
+    const name = id + '.log', seen = new Set();
+    let budget = 3000;
+    const find = (dir, depth) => {
+        if (depth < 0 || budget <= 0 || seen.has(dir)) return null;
+        seen.add(dir);
+        let ents;
+        try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+        budget -= ents.length;
+        for (const e of ents) if (e.name === name && e.isFile()) return path.join(dir, e.name);
+        for (const e of ents) {
+            if (!e.isDirectory() || /^(node_modules|rhmiData|resources|fonts|\.)/.test(e.name)) continue;
+            const f = find(path.join(dir, e.name), depth - 1);
+            if (f) return f;
         }
-    } catch (e) { /* not listable */ }
-    return '(' + id + '.log not found beside this app)';
+        return null;
+    };
+    const base = path.resolve(dataDir || '.');
+    for (const [up, depth] of [[2, 2], [3, 3], [4, 4]]) {
+        const f = find(path.resolve(base, ...Array(up).fill('..')), depth);
+        if (f) return '(' + f + ')\n' + tail(f, lines);
+    }
+    return '(' + name + ' not found near ' + base + ')';
 }
 
 /** The bundle as text: a header, then each [title, body] section. */

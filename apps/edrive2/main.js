@@ -807,18 +807,27 @@ mgu.run({
             // Sleep history first (so it lands on the first codes): each app's own log, only the lines that say
             // when the car went parked / woke and when apps started or exited - to see which one kept it awake.
             const SLEEP_RX = /car (on|off)\b|car state|SLEEP|exit code|start(ed|ing)?\b|FATAL|stopp/i;
-            const sleepOf = (txt) => { const t = String(txt || ''); if (/^\([^\n]*\)$/.test(t.trim())) return t.trim(); return t.split('\n').filter((l) => SLEEP_RX.test(l)).slice(-30).join('\n') || '(no sleep lines)'; };
+            const sleepOf = (txt, rx, n) => {
+                const t = String(txt || '').trim();
+                if (/^\([^\n]*\)$/.test(t)) return t;                          // "(not found ...)"
+                const ls = t.split('\n'), where = /^\(\//.test(ls[0]) ? ls.shift() + '\n' : '';   // "(path)" first
+                return where + (ls.filter((l) => (rx || SLEEP_RX).test(l)).slice(-(n || 30)).join('\n') || '(no sleep lines)');
+            };
+            // cluster-render: its version, start/stop, and whether it heartbeats the KOMBI (what keeps the car awake)
+            const RENDER_RX = /cluster-render \d|heartbeat|dcsm: (Dcsm2|waiting)|stopped|SIGTERM|signal|exit/i;
+            const renderAll = logs.tail(logs.RENDER_LOG, 8000);              // (with .1 when the log is short)
             const own = logs.tail(require('path').join(ctx.dataDir || '.', ((ctx.spec && ctx.spec.id) || 'edrive2') + '.log'), 600);
             const sleepSections = [['sleep: eDrive Live', sleepOf(own)]].concat(
                 [['Cluster+', 'cluster_metrics'], ['Cluster Centre', 'cluster_centre'], ['Cluster Layouts', 'cluster_layouts'], ['Cluster Info', 'cluster_info']]
-                    .map(([name, id]) => ['sleep: ' + name, sleepOf(logs.siblingLog(ctx.dataDir || '.', id, 600))]));
+                    .map(([name, id]) => ['sleep: ' + name, sleepOf(logs.siblingLog(ctx.dataDir || '.', id, 600))]))
+                .concat([['sleep: cluster-render', sleepOf(renderAll, RENDER_RX, 30)]]);
             return logs.bundle('eDrive Live ' + ((ctx.spec && ctx.spec.version) || ''), sleepSections.concat([
                 ['perf', 'power reads ' + (rr ? rr.hz.toFixed(2) + '/s, ' + Math.round(rr.ms) + ' ms each' : 'n/a') + '; baseline ' + G.fmt(baseline(), 2) + ' kW (' + (st.baseN || 0) + ' samples); powerSign ' + cfg.powerSign],
                 ['fast fit', 'a ' + G.fmt(ff.a, 3) + ' b ' + G.fmt(ff.b, 3) + ' c ' + G.fmt(ff.c, 3) + '; ' + ff.n + ' fits; err ' + G.fmt(ff.err, 2) + ' kW; electric ' + fast.electric + '; engineOn ' + engineOn()],
                 ['needle', 'buffered ' + needleLog.length + '; last ' + (live.needleT ? (Date.now() - live.needleT) + ' ms ago ' + live.needleD + '/' + live.needleR + '%' : 'never') + '; inter-arrival ms = ' + deltas.join(',')],
+                ['cluster-render log', logs.tail(logs.RENDER_LOG, 12)],
                 ['needle samples t,drive,recup', needleLog.map((x) => x.join(',')).join(' ')],
                 ['power samples t,raw,fast', powerLog.map((x) => x[0] + ',' + x[1] + ',' + (x[2] === null ? '-' : x[2])).join(' ')],
-                ['cluster-render log', logs.tail(logs.RENDER_LOG, 25)],
             ]));
         }
         ui.onClick('BTN_LOGS', () => {
