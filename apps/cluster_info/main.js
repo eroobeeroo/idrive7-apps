@@ -87,7 +87,7 @@ mgu.run({
          * The head unit's current user account (SessionManager.currentUserAccountReference: a getter only, read
          * every 5 s). Each driver keeps their own PROFILE_KEYS in profiles.json: a change is kept for the driver at
          * the time, and a driver seen again gets theirs back; one seen for the first time keeps what is set. */
-        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'slot4', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
+        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'slot4', 'gapWidget', 'gapRel', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
         const PROFILE_FILE = path.join(ctx.dataDir, 'profiles.json');
         let profiles = {}, applying = false;
         try { profiles = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')) || {}; } catch (e) { /* none yet */ }
@@ -132,11 +132,12 @@ mgu.run({
         }, 'boost', { pollMs: 1000 });
 
         /* ---------- following distance: the radar's gap to the car ahead, and our speed (headway.js) ----------
-         * Subscribed only once the item is chosen and the car is on (both are notified, never polled). */
+         * Subscribed only once the panel item or the widget is chosen and the car is on (both are notified, never
+         * polled). */
         const gap = createHeadway();
         let gapOn = false;
         function wantGap() {
-            if (gapOn || awake.parked() || slots().indexOf('headway') < 0) return;
+            if (gapOn || awake.parked() || (slots().indexOf('headway') < 0 && (settings.get('gapWidget') || 'off') === 'off')) return;
             gapOn = true;
             watch('de.bmw.dass.GapVehicleAhead', {
                 GapVehicleDrivingAhead: (v) => { gap.coarse(v); },
@@ -227,6 +228,8 @@ mgu.run({
             /** Parked (locked, nobody in it): the overlay hides regardless of lingering values or targets, so it
              * never keeps a slot that would hold cluster-render on the KOMBI and stop the car sleeping. */
             parked: () => awake.parked(),
+            /** The following distance widget: the gap to the car ahead now ({ gapM, sec, relKmh }) or null. */
+            gap: () => { if ((settings.get('gapWidget') || 'off') === 'off') return null; wantGap(); return gap.now(kmhNow()); },
         };
         let overlay = null, overlayError = null;
         try { overlay = startOverlay(ctx, src); } catch (e) { overlayError = String(e); log.warn('overlay: ' + e); }

@@ -12,6 +12,12 @@ A small panel of live values over the Waze map in the instrument cluster or on t
 - **Following distance** (GAP), from the car's own radar / camera (the gap to the car ahead, as the ACC uses it):
   seconds behind it from 12 km/h, else feet (°F) or metres (°C); amber under 1.5 s, red under 1 s, `---` with
   nobody ahead. Listened to only once it is chosen and the car is on.
+- **Following distance widget**, in its own spot (Settings > Following distance: its own widget; on the HUD by
+  default, or where the Waze map is, or both): the rear of a car, the seconds behind it (or, slow, the distance)
+  large, and below the distance and the closing speed (`-6 mph` closing in: amber, red from 10 mph; `+4 mph`
+  pulling away: blue; Settings > closing speed off hides it). On the HUD at the top right of the map, right of
+  the turn signal arrows; on the cluster at the map's top right (bottom right with the panel at the top).
+  Shown only while there is a car ahead.
 - **Up to four items** on the panel (Settings > Panel: first to fourth item). Optionally (Settings > Thin kW bar along the
   bottom) a slim centre-zero kW bar runs just under the panel, clear of its values, the width of all the
   slots (whether or not one of them is the kW meter): use to the right, recuperation to the left in green.

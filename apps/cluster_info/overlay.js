@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { Canvas, withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
+const { widgetParts } = require('./headway');
 
 const STATUS = process.env.WOC_STATUS || '/run/waze-on-cluster/status.json';   // (the variable: tests)
 const UPDATE_MS = 250;            // the badge redrawn at least this often while up (the clock, the theme)
@@ -46,6 +47,9 @@ const NIGHT_DIM = 0.6;            // the HUD extras at night, of their brightnes
 // of the stalk about 40 ms after the cluster's first flash, so the HUD starts its flashing that far in
 const BLINK_ON_MS = 335, BLINK_OFF_MS = 303, BLINK_LEAD_MS = 40;
 const ARROW_TICK_MS = 25;        // (the flash edges within 25 ms of the cluster's)
+// the following distance widget (its own spot): this size on the HUD, GAP_CLUSTER times it on the cluster;
+// on the HUD at the top right of the map, right of the turn signal arrows (they end at x 451)
+const GAP = { w: 164, h: 50 }, GAP_CLUSTER = 1.5, GAP_TICK_MS = 100;
 
 /** The map's rectangle on a target, as waze-on-cluster places it (map_feed.cpp quad, map_quad): on the HUD
  *  moved by its offset (hud_x, hud_y in status.json, already held inside the scene there), held inside here too. */
@@ -174,6 +178,60 @@ function badgeRect(r, where, target, extras, hasPower, underOn) {
         x = Math.max(HUD_SPEED_CLEAR, hudRight - HUD_RIGHT_GAP - w);
     }
     return { x, y, w, h, ph };
+}
+
+/**
+ * The following distance widget's place on a target: { x, y, w, h }. At the top right of the map's picture, or
+ * at its bottom right when the panel is at the top there. HUD: held inside what the HUD shows and right of the
+ * turn signal arrows; cluster: GAP_CLUSTER times the HUD's size, 32 in from the map's edges (as the panel).
+ */
+function gapRect(r, target, panelTop) {
+    if (!r) return null;
+    const hud = target === 'hud', k = hud ? 1 : GAP_CLUSTER;
+    const w = Math.round(GAP.w * k / 4) * 4, h = Math.round(GAP.h * k / 2) * 2, m = hud ? 4 : 32;
+    let x = r.x + r.w - m - w;
+    let y = panelTop ? r.y + r.h - m - h : r.y + m;
+    if (hud) {
+        x = Math.max(ARROW.right + ARROW.w + 4, Math.min(x, HUD_VISIBLE_RIGHT - HUD_RIGHT_GAP - w));
+        y = Math.max(0, Math.min(y, HUD_VISIBLE_BOTTOM - h));
+    }
+    return { x, y, w, h };
+}
+
+/**
+ * Draws the following distance widget: dark rounded backdrop; the rear of a car with two distance bars at the
+ * left; the seconds behind (or, slow, the distance) large at the right, its unit small after it; below, the
+ * distance and the closing speed. p: widgetParts() (headway.js); rel false: no closing speed.
+ */
+function drawGap(cv, t, p, rel) {
+    const W = cv.w, h = cv.h;
+    cv.clear([0, 0, 0, 0]);
+    if (!p) return;
+    cv.roundRect(0, 0, W, h, h * 0.32, [8, 9, 12, 190]);
+    const col = p.level === 'crit' ? (t.crit || t.warn) : p.level === 'warn' ? t.warn : t.text;
+    // the car ahead, from behind: roof, body, a dark rear window, wheels; two bars for the gap below it
+    const u = h / 50, ix = Math.round(9 * u), iy = Math.round(6 * u);
+    cv.roundRect(ix + 4 * u, iy, 14 * u, 6 * u, 2 * u, col);
+    cv.roundRect(ix, iy + 5 * u, 22 * u, 8 * u, 2 * u, col);
+    cv.fillRect(ix + 6 * u, iy + 1.5 * u, 10 * u, 3 * u, [8, 9, 12, 255]);
+    cv.fillRect(ix + 2 * u, iy + 13 * u, 4 * u, 3 * u, col);
+    cv.fillRect(ix + 16 * u, iy + 13 * u, 4 * u, 3 * u, col);
+    cv.fillRect(ix + 3 * u, iy + 19 * u, 16 * u, 2 * u, withAlpha(col, 0.7));
+    cv.fillRect(ix, iy + 24 * u, 22 * u, 2 * u, withAlpha(col, 0.45));
+    // the main value at the right, its unit after it
+    const pad = Math.round(10 * u), big = Math.round(h * 0.54), small = Math.round(h * 0.26);
+    const uw = cv.textWidth(p.unit, small, { font: 'bold' });
+    cv.text(p.unit, W - pad, Math.round(h * 0.52), small, t.dim, { font: 'bold', align: 'right', literal: true });
+    cv.text(p.main, W - pad - uw - Math.round(3 * u), Math.round(h * 0.52), big, col, { font: 'bold', align: 'right', literal: true });
+    // below: the distance (when the main value is the time) and the closing speed
+    const row = Math.round(h * 0.88), rs = Math.round(h * 0.28);
+    let x = W - pad;
+    if (rel !== false && p.rel) {
+        const rc = p.relLevel === 'crit' ? (t.crit || t.warn) : p.relLevel === 'warn' ? t.warn : (t.cold || t.dim);
+        cv.text(p.rel, x, row, rs, rc, { font: 'bold', align: 'right', literal: true });
+        x -= cv.textWidth(p.rel, rs, { font: 'bold' }) + Math.round(8 * u);
+    }
+    if (p.dist) cv.text(p.dist, x, row, rs, t.dim, { font: 'bold', align: 'right', literal: true });
 }
 
 /**
@@ -482,12 +540,66 @@ function startOverlay(ctx, lv, opts) {
     const arrowTimer = si(arrowTick, ARROW_TICK_MS);
     process.on('exit', () => { hideArrows(); });
 
+    /* ---------- the following distance widget (its own spot) ----------
+     * lv.gap(): the gap to the car ahead now (headway.js createHeadway().now: { gapM, sec, relKmh }) or null.
+     * Setting gapWidget: 'hud' on the HUD, 'map' where the Waze map is (while it shows), 'both', 'off'.
+     * Shown only while a car is ahead and the car is on; drawn again only when what it shows changes. */
+    const gaps = {};                     // target -> { ref, geo, cv, key, shown }
+    function gapTargets() {
+        const w = settings.get('gapWidget') || 'off', out = [];
+        if (w === 'hud' || w === 'both') out.push('hud');
+        if ((w === 'map' || w === 'both') && map.showing && out.indexOf(map.target) < 0) out.push(map.target);
+        return out;
+    }
+    function hideGap(tg) {
+        const g = gaps[tg];
+        if (g && g.shown && cr) cr.set(g.ref, { visible: false });
+        if (g) { g.shown = false; g.key = ''; }
+    }
+    function gapTick() {
+        const lead = !(lv.parked && lv.parked()) && lv.gap ? lv.gap() : null;
+        const tgs = lead ? gapTargets() : [];
+        Object.keys(gaps).forEach((tg) => { if (tgs.indexOf(tg) < 0) hideGap(tg); });
+        if (!tgs.length || !client()) return;
+        const t = ctx.theme(), imperial = settings.get('tempUnit') !== 'c', rel = settings.get('gapRel') !== 'off';
+        const p = widgetParts(lead, imperial);
+        tgs.forEach((tg) => {
+            const panelTop = where() === 'top' && (tg === 'hud' ? !!place() && place().target === 'hud' : !!place() && place().target === tg);
+            const b = gapRect(mapRect(tg, map.pct, map.hx, map.hy), tg, panelTop);
+            if (!b) return;
+            const geo = [b.x, b.y, b.w, b.h].join(',');
+            let g = gaps[tg];
+            if (!g || g.geo !== geo) {
+                if (g && g.ref) cr.drop(g.ref);
+                const op = tg === 'hud' ? hudOpacity() : 1;
+                g = gaps[tg] = { geo, cv: new Canvas(b.w, b.h), key: '', shown: false, opacity: op,
+                    ref: cr.image({ target: tg, klass: 'overlay', z: 11, x: b.x, y: b.y, w: b.w, h: b.h, iw: b.w, ih: b.h, visible: false, opacity: op }) };
+                if (!g.ref) { warnOnce('the renderer refused the following distance widget'); return; }
+                log.info('following distance: widget ' + b.w + 'x' + b.h + ' at ' + b.x + ',' + b.y + ' on ' + tg);
+            }
+            if (tg === 'hud') { const op = hudOpacity(); if (op !== g.opacity) { g.opacity = op; cr.set(g.ref, { opacity: op }); } }
+            const key = JSON.stringify(p) + rel + t.text + t.warn;
+            if (key !== g.key) {
+                g.key = key;
+                drawGap(g.cv, t, p, rel);
+                const d = g.cv.d;
+                cr.pixels(g.ref, null, Buffer.from(d.buffer, d.byteOffset, d.length));
+            }
+            if (!g.shown) { cr.set(g.ref, { visible: true }); g.shown = true; }
+        });
+    }
+    const gapTimer = si(gapTick, GAP_TICK_MS);
+    process.on('exit', () => { Object.keys(gaps).forEach(hideGap); });
+
     return {
         /** Whether the badge is on the map now. */
         shown: () => visible,
         /** The Waze map as status.json says: { showing, target, pct }. */
         map: () => Object.assign({}, map),
-        stop() { ci(poll); ci(draw); ci(arrowTimer); if (watcher) watcher.close(); hide(); hideArrows(); if (cr) cr.close(); },
+        stop() { ci(poll); ci(draw); ci(arrowTimer); ci(gapTimer); if (watcher) watcher.close(); hide(); hideArrows(); Object.keys(gaps).forEach(hideGap); if (cr) cr.close(); },
+        /** The following distance widget: { target: { shown, ref } }. */
+        gapWidget: () => { const o = {}; Object.keys(gaps).forEach((k) => { o[k] = { shown: gaps[k].shown, ref: gaps[k].ref }; }); return o; },
+        _gapTick: gapTick,
         /** For the diagnostics: the renderer link and the Waze map as status.json says. */
         status: () => ({
             renderer: cr ? (cr.ready ? 'connected' : 'connecting') : 'not needed yet',
@@ -500,4 +612,4 @@ function startOverlay(ctx, lv, opts) {
     };
 }
 
-module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip };
+module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip, gapRect, drawGap, GAP };

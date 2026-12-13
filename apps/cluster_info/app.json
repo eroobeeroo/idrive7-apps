@@ -1,8 +1,8 @@
 {
   "id": "cluster_info",
   "title": "Cluster Info",
-  "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, and turn signal arrows on the HUD",
-  "version": "1.7.0",
+  "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), and turn signal arrows on the HUD",
+  "version": "1.8.0",
   "startType": "autostart",
   "vendor": "custom",
   "loggingId": "OA9E",
@@ -277,6 +277,46 @@
         [
           "headway",
           "Following distance (car ahead)"
+        ]
+      ]
+    },
+    {
+      "key": "gapWidget",
+      "label": "Following distance: its own widget",
+      "type": "choice",
+      "default": "hud",
+      "options": [
+        [
+          "hud",
+          "On the HUD"
+        ],
+        [
+          "map",
+          "Where the Waze map is"
+        ],
+        [
+          "both",
+          "On the HUD and where the map is"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "gapRel",
+      "label": "Following distance widget: closing speed",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
         ]
       ]
     },
