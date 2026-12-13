@@ -35,6 +35,8 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
 (async () => {
     const S = {};
     SPEC.settings.forEach((s) => { S[s.key] = s.default; });
+    S.slot4 = 'headway';                     // the fourth item: the following distance (the car's radar)
+    const drawn = [];                        // every text the page draws (the panel's values among them)
     const handlers = {}, warns = [], loops = {};
     const ctx = {
         app: {}, ui: { onClick() {}, text() {}, image: async () => {} },
@@ -44,7 +46,8 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
         signals: { watch: (iface, inst, h) => { Object.assign(handlers, h); return Promise.resolve({ available: true }); } },
         onTab() {}, hideButton() {}, onScroll() {},
         loop: (name, fps, fn) => { loops[name] = fn; },
-        theme: () => themes.theme('m_tricolour'), canvas: (w, h) => new Canvas(w, h),
+        theme: () => themes.theme('m_tricolour'),
+        canvas: (w, h) => { const c = new Canvas(w, h), tx = c.text.bind(c); c.text = (str, x, y, size, col, o) => { drawn.push({ str: String(str), col }); return tx(str, x, y, size, col, o); }; return c; },
     };
     require(path.join(ROOT, 'apps', 'cluster_info', 'main.js'));
     await app.start(ctx);
@@ -54,6 +57,13 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
     check('the panel is up over the map: wanted.json says what it shows', () => {
         const w = JSON.parse(fs.readFileSync(path.join(dir, 'wanted.json'), 'utf8'));
         assert(w.power === true && w.values.indexOf('battery') >= 0 && w.values.indexOf('oil') >= 0, JSON.stringify(w));
+    });
+    check('a fourth item: the settings offer it (default none), and the following distance is asked for', () => {
+        const s4 = SPEC.settings.find((x) => x.key === 'slot4');
+        assert(s4 && s4.default === 'none' && s4.options.some((o) => o[0] === 'headway'));
+        ['slot1', 'slot2', 'slot3'].forEach((k) => assert(SPEC.settings.find((x) => x.key === k).options.some((o) => o[0] === 'headway'), k));
+        const w = JSON.parse(fs.readFileSync(path.join(dir, 'wanted.json'), 'utf8'));
+        assert(w.values.indexOf('headway') >= 0, JSON.stringify(w));
     });
 
     // eDrive Live's provider beside it
@@ -77,8 +87,19 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
     // the car's own oil temperature wins over a provider's
     handlers.statusEngineTemperature && handlers.statusEngineTemperature({ temperatureEngineDrive: 48 + 90, temperatureEngineOilDrive: 48 + 95 });
     await sleep(400);
+    // the radar: 25 m to the car ahead at 100 km/h = 0.9 s (DataFrontVehicle in 1/16 m), our speed in 1/64 km/h
+    assert(handlers.DataFrontVehicle && handlers.statusCarSpeed2, 'following distance subscribed once chosen');
+    handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 100 * 64 });
+    handlers.DataFrontVehicle({ qualifierEventDataFunctionFrontVehicle: 0, frontVehicleObjectID: 7, frontVehicleGapX: 25 * 16 });
     await loops.MAIN();
     check('the page draws without errors', () => assert(!warns.some((w) => /TypeError|ReferenceError|is not a function/.test(w)), warns.join(' | ')));
+    check('four items on the panel: kW, BATT, OIL and the following distance (too close: in the warning red)', () => {
+        const t = themes.theme('m_tricolour');
+        const gap = drawn.filter((d) => d.str === '0.9');
+        assert(drawn.some((d) => d.str === 'GAP s') && gap.length, drawn.map((d) => d.str).join(' | '));
+        assert(gap.every((d) => d.col === t.crit), JSON.stringify(gap));
+        assert(drawn.some((d) => /GAP s 0\.9 from car radar/.test(d.str)), 'the page\'s Values line');
+    });
 
     // the panel goes: the provider stops and removes its file
     fs.writeFileSync(process.env.WOC_STATUS, JSON.stringify({ state: 'idle', target: 'map', hud_width_pct: 0 }));
@@ -94,6 +115,26 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
         assert.strictEqual(IND.direction('BLINKEN_AUS', 'BLINKEN_AUS'), 'off');
         assert.strictEqual(IND.direction(4, 8), 'right');
         assert.strictEqual(IND.night('TAG'), false); assert.strictEqual(IND.night('NACHT'), true); assert.strictEqual(IND.night('KEINE_AENDERUNG'), null);
+    });
+    const HW = require(path.join(ROOT, 'apps', 'cluster_info', 'headway.js'));
+    check('following distance: seconds at speed, ft / m when slow, nobody ahead, stale, the coarse message', () => {
+        let t = 1e6;
+        const h = HW.createHeadway({ now: () => t });
+        assert.deepStrictEqual(HW.headwayItem(h.now(80), true), { text: '---', label: 'GAP' });
+        h.coarse({ statusMeasurementVehicleDrivingAhead: 'ELEMENT_GEMESSEN', gapVehicleDrivingAhead: 40 });
+        assert.deepStrictEqual(HW.headwayItem(h.now(72), true), { text: '2.0', label: 'GAP s', level: undefined });
+        assert.strictEqual(HW.headwayItem(h.now(115), true).level, 'warn');
+        assert.deepStrictEqual(HW.headwayItem(h.now(5), true), { text: '131', label: 'GAP ft' });
+        h.fine({ qualifierEventDataFunctionFrontVehicle: 0, frontVehicleObjectID: 3, frontVehicleGapX: 70 });   // 4.4 m
+        t += 100;
+        h.coarse({ statusMeasurementVehicleDrivingAhead: 1, gapVehicleDrivingAhead: 4 });   // whole metres: the fine one kept
+        assert.deepStrictEqual(HW.headwayItem(h.now(0), false), { text: '4.4', label: 'GAP m' });
+        t += 3000;
+        assert.strictEqual(h.now(50), null, 'stale: nobody ahead');
+        h.fine({ frontVehicleObjectID: 3, frontVehicleGapX: 160 }); h.fine({ frontVehicleObjectID: 255, frontVehicleGapX: 4095 });
+        assert.strictEqual(h.now(50), null, 'no object: cleared');
+        h.coarse({ statusMeasurementVehicleDrivingAhead: 'KEIN_ELEMENT_GEMESSEN', gapVehicleDrivingAhead: 0 });
+        assert.strictEqual(h.now(50), null);
     });
     console.log(ok + ' checks passed');
     process.exit(0);

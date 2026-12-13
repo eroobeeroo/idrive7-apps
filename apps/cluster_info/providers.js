@@ -9,7 +9,7 @@
  *   { "v": 1, "t": <Date.now() when written>, "app": "eDrive Live",
  *     "power": { "kw": -1.2, "outMax": 100, "inMax": 60, "old": false },     (optional: the battery's power)
  *     "values": { "battery": { "c": 24.5 }, "oil": { "c": 81 },              (optional: temperatures in deg C,
- *                 "soc": { "pct": 64.4 } } }                                   a percentage, or { "text", "label" })
+ *                 "soc": { "pct": 64.4 } } }                                   a percentage, or { "text", "label", "level" })
  *
  * A file older than STALE_MS counts as gone. Cluster Info writes wanted.json in the same folder while its panel
  * is up: { "t": ..., "power": true, "values": ["battery", "oil"] } - what it shows now, so a provider can read

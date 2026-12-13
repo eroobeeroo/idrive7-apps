@@ -19,6 +19,7 @@ const Car = require('./kit/car');
 const { startOverlay, drawBadge, badgeRect, mapRect } = require('./overlay');
 const { startProviders, DIR } = require('./providers');
 const IND = require('./indicators');
+const { createHeadway, headwayItem } = require('./headway');
 
 const W = 1600, H = 520;
 const GO = '#2fd27a';
@@ -32,6 +33,8 @@ const VALUES = {
     boost: { label: 'BOOST', what: 'boost pressure', engine: true },
     rpm: { label: 'RPM', what: 'engine speed', engine: true },
     torque: { label: 'NM', what: 'engine torque', engine: true },
+    // following distance to the car ahead, from the car's radar / camera (headway.js): seconds at speed, else ft / m
+    headway: { label: 'GAP', what: 'following distance' },
 };
 
 mgu.run({
@@ -84,7 +87,7 @@ mgu.run({
          * The head unit's current user account (SessionManager.currentUserAccountReference: a getter only, read
          * every 5 s). Each driver keeps their own PROFILE_KEYS in profiles.json: a change is kept for the driver at
          * the time, and a driver seen again gets theirs back; one seen for the first time keeps what is set. */
-        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
+        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'slot4', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
         const PROFILE_FILE = path.join(ctx.dataDir, 'profiles.json');
         let profiles = {}, applying = false;
         try { profiles = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')) || {}; } catch (e) { /* none yet */ }
@@ -128,9 +131,29 @@ mgu.run({
             },
         }, 'boost', { pollMs: 1000 });
 
+        /* ---------- following distance: the radar's gap to the car ahead, and our speed (headway.js) ----------
+         * Subscribed only once the item is chosen and the car is on (both are notified, never polled). */
+        const gap = createHeadway();
+        let gapOn = false;
+        function wantGap() {
+            if (gapOn || awake.parked() || slots().indexOf('headway') < 0) return;
+            gapOn = true;
+            watch('de.bmw.dass.GapVehicleAhead', {
+                GapVehicleDrivingAhead: (v) => { gap.coarse(v); },
+                DataFrontVehicle: (v) => { gap.fine(v); },
+            }, 'following distance');
+            watch('de.bmw.infotainment.vehicle.Vehicle2', {
+                statusCarSpeed2: (v) => {
+                    const r = v && v.speedVehicleCentreOfGravity;
+                    if (typeof r === 'number' && r >= 0 && r < 65535) { live.kmh = r * 0.015625; live.kmhT = Date.now(); }
+                },
+            }, 'speed');
+        }
+        const kmhNow = () => (Date.now() - (live.kmhT || 0) < 3000 ? live.kmh : null);
+
         /* ---------- what the panel shows ---------- */
-        /** The three slots in order: 'power' (the kW meter) or a value's name; none and repeats left out. */
-        const slots = () => [settings.get('slot1'), settings.get('slot2'), settings.get('slot3')]
+        /** The four slots in order: 'power' (the kW meter) or a value's name; none and repeats left out. */
+        const slots = () => [settings.get('slot1'), settings.get('slot2'), settings.get('slot3'), settings.get('slot4')]
             .filter((k, i, a) => (k === 'power' || VALUES[k]) && a.indexOf(k) === i);
         const chosen = () => slots().filter((k) => k !== 'power');
         /** A value now, in deg C: the car's own (oil, coolant) first, else a provider's; { c, src } or null. */
@@ -152,9 +175,13 @@ mgu.run({
                         : { text: String(Math.round(d.torque)), src: 'car signal' };
                 }
             }
+            if (name === 'headway') {
+                wantGap();
+                return Object.assign(headwayItem(gap.now(kmhNow()), settings.get('tempUnit') !== 'c'), { src: 'car radar' });
+            }
             if ((name === 'oil' || name === 'coolant') && !d.demo && G.isNum(d[name])) return { c: d[name], src: 'car signal' };
             const p = providers.value(name);
-            return p ? { c: p.c, text: typeof p.pct === 'number' ? Math.round(p.pct) + '%' : p.text, label: p.label, src: p.app } : null;
+            return p ? { c: p.c, text: typeof p.pct === 'number' ? Math.round(p.pct) + '%' : p.text, label: p.label, level: p.level, src: p.app } : null;
         }
         const tempCol = (t, name, c) => {
             if (!G.isNum(c)) return t.dim;
@@ -186,10 +213,13 @@ mgu.run({
             extras(t) {
                 return chosen().map((k) => {
                     const v = valueNow(k);
-                    return { slot: slots().indexOf(k), label: (v && v.label) || VALUES[k].label, text: v ? (G.isNum(v.c) ? temp(v.c) : v.text || '--') : '--', col: k === 'soc' ? (v ? t.text : t.dim) : tempCol(t, k, v && v.c) };
+                    // a provider's level ('warn' / 'crit': too close behind the car ahead) colours its text
+                    const col = v && v.level === 'crit' ? (t.crit || t.warn) : v && v.level === 'warn' ? t.warn
+                        : k === 'soc' || k === 'headway' ? (v && v.text !== '---' ? t.text : t.dim) : tempCol(t, k, v && v.c);
+                    return { slot: slots().indexOf(k), label: (v && v.label) || VALUES[k].label, text: v ? (G.isNum(v.c) ? temp(v.c) : v.text || '--') : '--', col };
                 });
             },
-            /** The kW meter's slot (0-2 among the slots in use; values with a lower slot go before it). */
+            /** The kW meter's slot (0-3 among the slots in use; values with a lower slot go before it). */
             powerAt() { return Math.max(0, slots().indexOf('power')); },
             keepFast() { if (!awake.off()) providers.want({ power: slots().indexOf('power') >= 0 || (settings.get('underline') || 'off') !== 'off', values: chosen() }); },
             indicator: () => live.indicator,
@@ -232,7 +262,7 @@ mgu.run({
                 ['Shown', settings.display('show') + (settings.get('show') === 'off' ? '' : ', ' + settings.display('place').toLowerCase())
                     + '   ·   Waze map: ' + (ov ? ov.map : '--') + '   ·   Cluster renderer: ' + (overlayError ? 'error: ' + overlayError : ov ? ov.renderer : 'not started')],
                 ['Apps providing', (pnames.length ? pnames.join(', ') : 'none') + (pw ? '   ·   power ' + pw.text + ' kW' : '') + '   (folder ' + DIR + ')'],
-                ['Values', chosen().map((k) => { const v = valueNow(k); return VALUES[k].label + ' ' + (v ? (G.isNum(v.c) ? temp(v.c) : v.text) + ' from ' + v.src : 'no reading'); }).join('   ·   ') || 'none chosen'],
+                ['Values', chosen().map((k) => { const v = valueNow(k); return ((v && v.label) || VALUES[k].label) + ' ' + (v ? (G.isNum(v.c) ? temp(v.c) : v.text) + ' from ' + v.src : 'no reading'); }).join('   ·   ') || 'none chosen'],
                 ['Turn signals', st('turn signals') + (live.indicator !== 'off' ? ' (now ' + live.indicator + ')' : '')
                     + '   ·   Day / night: ' + (live.night === null ? st('day / night') + ', none received' : live.night ? 'night' : 'day')
                     + '   ·   Driver profile: ' + (live.profile || (st('driver profile') === 'subscribed' ? 'none read yet' : st('driver profile')))],

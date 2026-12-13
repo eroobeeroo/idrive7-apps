@@ -1,8 +1,8 @@
 {
   "id": "cluster_info",
   "title": "Cluster Info",
-  "description": "A small panel of up to three live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature) over the Waze map in the cluster or on the HUD, and turn signal arrows on the HUD",
-  "version": "1.6.11",
+  "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, and turn signal arrows on the HUD",
+  "version": "1.7.0",
   "startType": "autostart",
   "vendor": "custom",
   "loggingId": "OA9E",
@@ -29,6 +29,13 @@
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusSwitchDriveDynamicSport2": "rs",
       "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.dass.GapVehicleAhead": {
+      "GapVehicleDrivingAhead": "s",
+      "DataFrontVehicle": "s"
     }
   },
   "screens": [
@@ -122,6 +129,10 @@
         [
           "torque",
           "Engine torque"
+        ],
+        [
+          "headway",
+          "Following distance (car ahead)"
         ]
       ]
     },
@@ -166,6 +177,10 @@
         [
           "torque",
           "Engine torque"
+        ],
+        [
+          "headway",
+          "Following distance (car ahead)"
         ]
       ]
     },
@@ -210,6 +225,58 @@
         [
           "torque",
           "Engine torque"
+        ],
+        [
+          "headway",
+          "Following distance (car ahead)"
+        ]
+      ]
+    },
+    {
+      "key": "slot4",
+      "label": "Panel: fourth item",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "none",
+          "Nothing"
+        ],
+        [
+          "power",
+          "Battery power (kW, from eDrive Live)"
+        ],
+        [
+          "soc",
+          "Battery charge (%)"
+        ],
+        [
+          "battery",
+          "Battery temperature"
+        ],
+        [
+          "oil",
+          "Engine oil temperature"
+        ],
+        [
+          "coolant",
+          "Coolant temperature"
+        ],
+        [
+          "boost",
+          "Boost pressure (car signal)"
+        ],
+        [
+          "rpm",
+          "Engine speed (rpm)"
+        ],
+        [
+          "torque",
+          "Engine torque"
+        ],
+        [
+          "headway",
+          "Following distance (car ahead)"
         ]
       ]
     },
