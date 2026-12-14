@@ -294,6 +294,10 @@ def build_ui(spec, language='en'):
     return '\n'.join(xml) + '\n', ui, strings, state_ids
 
 
+# the controller for every app, for a head unit whose HMI has no controller gate (kit/runtime/display.js frontCcu)
+CCU_IFACE, CCU_FIELD = 'de.bmw.infotainment.controlelements.FrontCCU', 'statusRotaryEncoderState'
+
+
 def manifest_for(spec):
     proxies = dict(PLATFORM_PROXIES)
     for iface, fields in spec.get('signals', {}).items():
@@ -309,6 +313,11 @@ def manifest_for(spec):
         else:
             entry = '*'
         proxies[iface] = entry
+    c = proxies.get(CCU_IFACE)
+    if c is None:
+        proxies[CCU_IFACE] = {'instances': '1', 'attributes': {CCU_FIELD: 'rs'}}
+    elif isinstance(c, dict):
+        c.setdefault('attributes', {}).setdefault(CCU_FIELD, 'rs')
     return {'proxies': proxies, 'services': PLATFORM_SERVICES}
 
 
