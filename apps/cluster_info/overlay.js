@@ -49,7 +49,7 @@ const BLINK_ON_MS = 335, BLINK_OFF_MS = 303, BLINK_LEAD_MS = 40;
 const ARROW_TICK_MS = 25;        // (the flash edges within 25 ms of the cluster's)
 // the following distance widget (its own spot): this size on the HUD, GAP_CLUSTER times it on the cluster;
 // on the HUD at the top right of the map, right of the turn signal arrows (they end at x 451)
-const GAP = { w: 220, h: 88 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
+const GAP = { w: 192, h: 68 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
 
 /** The map's rectangle on a target, as waze-on-cluster places it (map_feed.cpp quad, map_quad): on the HUD
  *  moved by its offset (hud_x, hud_y in status.json, already held inside the scene there), held inside here too. */
