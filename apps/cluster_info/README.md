@@ -16,7 +16,7 @@ A small panel of live values over the Waze map in the instrument cluster or on t
   default, or where the Waze map is, or both): the rear of a car, the seconds behind it (or, slow, the distance)
   large, and below the distance and the closing speed (`-6 mph` closing in: amber, red from 10 mph; `+4 mph`
   pulling away: blue; Settings > closing speed off hides it). On the HUD at the top right of the map, right of
-  the turn signal arrows; on the cluster at the map's top right (bottom right with the panel at the top).
+  the turn signal arrows; on the cluster at the map's top right, 1.4 times the HUD size (bottom right with the panel at the top).
   Shown only while there is a car ahead.
 - **Up to four items** on the panel (Settings > Panel: first to fourth item). Optionally (Settings > Thin kW bar along the
   bottom) a slim centre-zero kW bar runs just under the panel, clear of its values, the width of all the

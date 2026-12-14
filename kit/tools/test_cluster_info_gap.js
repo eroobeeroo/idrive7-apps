@@ -17,7 +17,7 @@ Module._load = function (req, parent, isMain) {
     if (req.startsWith('./kit/')) return load.call(this, path.join(KIT, req.slice(6)), parent, isMain);
     return load.call(this, req, parent, isMain);
 };
-const { startOverlay, mapRect, badgeRect, gapRect, drawGap } = require(path.join(ROOT, 'apps', 'cluster_info', 'overlay.js'));
+const { startOverlay, mapRect, badgeRect, gapRect, drawGap, panelSpan } = require(path.join(ROOT, 'apps', 'cluster_info', 'overlay.js'));
 const H = require(path.join(ROOT, 'apps', 'cluster_info', 'headway.js'));
 const { Canvas } = require(path.join(KIT, 'canvas'));
 const theme = require(path.join(KIT, 'themes')).theme('m_tricolour');
@@ -27,11 +27,11 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 
 /* ---------- where it sits ---------- */
 check('HUD: top right of the standard map, right of the turn signal arrows (they end at x 451)', () => {
-    assert.deepStrictEqual(gapRect(mapRect('hud', 0), 'hud', false), { x: 457, y: 144, w: 164, h: 50 });
+    assert.deepStrictEqual(gapRect(mapRect('hud', 0), 'hud', false), { x: 455, y: 144, w: 220, h: 88 });
 });
 check('HUD, every map size: inside what the HUD shows, clear of the arrows and of the panel at the bottom', () => {
     [0, 40, 60, 70, 85].forEach((pct) => {
-        const r = mapRect('hud', pct), g = gapRect(r, 'hud', false);
+        const r = mapRect('hud', pct), g = gapRect(r, 'hud', false, panelSpan(r, 'hud'));
         assert(g.x >= 455 && g.x + g.w <= 680 && g.y >= 0 && g.y + g.h <= 400, pct + ' ' + JSON.stringify(g));
         [0, 1, 2, 3, 4].forEach((n) => [true, false].forEach((pw) => {
             const b = badgeRect(r, 'bottom', 'hud', n, pw, true);
@@ -45,8 +45,8 @@ check('panel at the top: the widget goes to the bottom right, clear of it', () =
         assert(!overlaps(g, b) && g.y > r.y + r.h / 2, tg + ' ' + JSON.stringify([g, b]));
     });
 });
-check('cluster: 1.5 times the HUD size, 32 in from the map\'s top right', () => {
-    assert.deepStrictEqual(gapRect(mapRect('map', 0), 'map', false), { x: 808, y: 32, w: 248, h: 76 });
+check('cluster: 1.4 times the HUD size, 32 in from the map\'s top right', () => {
+    assert.deepStrictEqual(gapRect(mapRect('map', 0), 'map', false), { x: 748, y: 32, w: 308, h: 124 });
     const r = mapRect('panel', 0), g = gapRect(r, 'panel', false);
     assert.strictEqual(g.x + g.w, r.x + r.w - 32); assert.strictEqual(g.y, r.y + 32);
 });
@@ -71,11 +71,11 @@ check('closing speed from the gap: 0.5 m less every 0.3 s = 6 km/h closing; anot
     assert.strictEqual(h.now(100).relKmh, null);
 });
 check('drawn: backdrop with clear corners, the main value in the warning colour when close', () => {
-    const cv = new Canvas(164, 50);
+    const cv = new Canvas(220, 88);
     drawGap(cv, theme, H.widgetParts({ gapM: 18, sec: 0.8, relKmh: -19 }, true), true);
     assert.strictEqual(cv.d[3], 0, 'corner transparent');
-    assert(cv.d[(25 * 164 + 80) * 4 + 3] > 150, 'middle covered');
-    const blank = new Canvas(164, 50);
+    assert(cv.d[(44 * 220 + 110) * 4 + 3] > 150, 'middle covered');
+    const blank = new Canvas(220, 88);
     drawGap(blank, theme, null, true);
     assert(blank.d.every((v) => v === 0), 'nobody ahead: nothing');
 });
@@ -116,7 +116,7 @@ class FakeCR extends EventEmitter {
         const w = ov.gapWidget();
         assert(w.hud && w.hud.shown);
         const l = cr.layers.get(w.hud.ref);
-        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h, l.visible], ['hud', 457, 144, 164, 50, true]);
+        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h, l.visible], ['hud', 455, 144, 220, 88, true]);
     });
     let n = cr.log.filter((e) => e[0] === 'pixels').length;
     ov._gapTick();
@@ -138,7 +138,7 @@ class FakeCR extends EventEmitter {
         const w = ov.gapWidget();
         assert(w.hud.shown && w.map && w.map.shown);
         const l = cr.layers.get(w.map.ref);
-        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h], ['map', 808, 32, 248, 76]);
+        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h], ['map', 748, 32, 308, 124]);
     });
     settings.v.gapWidget = 'off';
     ov._gapTick();

@@ -49,7 +49,7 @@ const BLINK_ON_MS = 335, BLINK_OFF_MS = 303, BLINK_LEAD_MS = 40;
 const ARROW_TICK_MS = 25;        // (the flash edges within 25 ms of the cluster's)
 // the following distance widget (its own spot): this size on the HUD, GAP_CLUSTER times it on the cluster;
 // on the HUD at the top right of the map, right of the turn signal arrows (they end at x 451)
-const GAP = { w: 164, h: 50 }, GAP_CLUSTER = 1.5, GAP_TICK_MS = 100;
+const GAP = { w: 220, h: 88 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
 
 /** The map's rectangle on a target, as waze-on-cluster places it (map_feed.cpp quad, map_quad): on the HUD
  *  moved by its offset (hud_x, hud_y in status.json, already held inside the scene there), held inside here too. */
@@ -184,8 +184,9 @@ function badgeRect(r, where, target, extras, hasPower, underOn) {
  * The following distance widget's place on a target: { x, y, w, h }. At the top right of the map's picture, or
  * at its bottom right when the panel is at the top there. HUD: held inside what the HUD shows and right of the
  * turn signal arrows; cluster: GAP_CLUSTER times the HUD's size, 32 in from the map's edges (as the panel).
+ * avoid: the panel's largest rect at the bottom, to stay above.
  */
-function gapRect(r, target, panelTop) {
+function gapRect(r, target, panelTop, avoid) {
     if (!r) return null;
     const hud = target === 'hud', k = hud ? 1 : GAP_CLUSTER;
     const w = Math.round(GAP.w * k / 4) * 4, h = Math.round(GAP.h * k / 2) * 2, m = hud ? 4 : 32;
@@ -195,7 +196,20 @@ function gapRect(r, target, panelTop) {
         x = Math.max(ARROW.right + ARROW.w + 4, Math.min(x, HUD_VISIBLE_RIGHT - HUD_RIGHT_GAP - w));
         y = Math.max(0, Math.min(y, HUD_VISIBLE_BOTTOM - h));
     }
+    // clear of the panel below it (a small HUD map leaves little height): up, above it
+    if (avoid && !panelTop && x < avoid.x + avoid.w && avoid.x < x + w && y + h + 4 > avoid.y) y = Math.max(0, avoid.y - 4 - h);
     return { x, y, w, h };
+}
+
+/** The space any panel at the bottom of the map can take on a target (whatever its items): { x, y, w, h }. */
+function panelSpan(r, target) {
+    if (!r) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = 0, y1 = 0;
+    [0, 1, 2, 3, 4].forEach((n) => [true, false].forEach((pw) => {
+        const b = badgeRect(r, 'bottom', target, n, pw, target === 'hud');
+        x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    }));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /**
@@ -219,12 +233,12 @@ function drawGap(cv, t, p, rel) {
     cv.fillRect(ix + 3 * u, iy + 19 * u, 16 * u, 2 * u, withAlpha(col, 0.7));
     cv.fillRect(ix, iy + 24 * u, 22 * u, 2 * u, withAlpha(col, 0.45));
     // the main value at the right, its unit after it
-    const pad = Math.round(10 * u), big = Math.round(h * 0.54), small = Math.round(h * 0.26);
+    const pad = Math.round(h * 0.16), big = Math.round(h * 0.62), small = Math.round(h * 0.3);
     const uw = cv.textWidth(p.unit, small, { font: 'bold' });
-    cv.text(p.unit, W - pad, Math.round(h * 0.52), small, t.dim, { font: 'bold', align: 'right', literal: true });
-    cv.text(p.main, W - pad - uw - Math.round(3 * u), Math.round(h * 0.52), big, col, { font: 'bold', align: 'right', literal: true });
+    cv.text(p.unit, W - pad, Math.round(h * 0.56), small, t.dim, { font: 'bold', align: 'right', literal: true });
+    cv.text(p.main, W - pad - uw - Math.round(h * 0.05), Math.round(h * 0.56), big, col, { font: 'bold', align: 'right', literal: true });
     // below: the distance (when the main value is the time) and the closing speed
-    const row = Math.round(h * 0.88), rs = Math.round(h * 0.28);
+    const row = Math.round(h * 0.9), rs = Math.round(h * 0.31);
     let x = W - pad;
     if (rel !== false && p.rel) {
         const rc = p.relLevel === 'crit' ? (t.crit || t.warn) : p.relLevel === 'warn' ? t.warn : (t.cold || t.dim);
@@ -565,7 +579,8 @@ function startOverlay(ctx, lv, opts) {
         const p = widgetParts(lead, imperial);
         tgs.forEach((tg) => {
             const panelTop = where() === 'top' && (tg === 'hud' ? !!place() && place().target === 'hud' : !!place() && place().target === tg);
-            const b = gapRect(mapRect(tg, map.pct, map.hx, map.hy), tg, panelTop);
+            const mr = mapRect(tg, map.pct, map.hx, map.hy);
+            const b = gapRect(mr, tg, panelTop, panelSpan(mr, tg));
             if (!b) return;
             const geo = [b.x, b.y, b.w, b.h].join(',');
             let g = gaps[tg];
@@ -612,4 +627,4 @@ function startOverlay(ctx, lv, opts) {
     };
 }
 
-module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip, gapRect, drawGap, GAP };
+module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip, gapRect, drawGap, panelSpan, GAP };
