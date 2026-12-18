@@ -92,6 +92,15 @@ const check = (name, fn) => { fn(); ok++; console.log('ok   ' + name); };
     handlers.statusCarSpeed2({ speedVehicleCentreOfGravity: 100 * 64 });
     handlers.DataFrontVehicle({ qualifierEventDataFunctionFrontVehicle: 0, frontVehicleObjectID: 7, frontVehicleGapX: 25 * 16 });
     await loops.MAIN();
+    check('heated steering wheel: subscribed once the page or panel asks, the wrapped value read, shown on the page', () => {
+        assert(handlers.heatingState, 'subscribed');
+        drawn.length = 0;
+    });
+    handlers.heatingState([{ heating: true }]);
+    await loops.MAIN();
+    check('heated steering wheel: on, from a value wrapped in a list as the car may send it', () => {
+        assert(drawn.some((d) => /Wheel heating: on/.test(d.str)), drawn.map((d) => d.str).filter((x) => /Wheel/.test(x)).join(' | ') || 'no Wheel text');
+    });
     check('the page draws without errors', () => assert(!warns.some((w) => /TypeError|ReferenceError|is not a function/.test(w)), warns.join(' | ')));
     check('four items on the panel: kW, BATT, OIL and the following distance (too close: in the warning red)', () => {
         const t = themes.theme('m_tricolour');

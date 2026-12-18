@@ -1,8 +1,8 @@
 {
   "id": "cluster_info",
   "title": "Cluster Info",
-  "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), and turn signal arrows on the HUD",
-  "version": "1.8.3",
+  "description": "A small panel of up to four live values (battery power from eDrive Live, battery charge, battery, oil and coolant temperature, following distance to the car ahead) over the Waze map in the cluster or on the HUD, a following distance widget (time, distance and closing speed to the car ahead), a heated steering wheel telltale, and turn signal arrows on the HUD",
+  "version": "1.9.0",
   "startType": "autostart",
   "vendor": "custom",
   "loggingId": "OA9E",
@@ -36,6 +36,9 @@
     "de.bmw.dass.GapVehicleAhead": {
       "GapVehicleDrivingAhead": "s",
       "DataFrontVehicle": "s"
+    },
+    "de.bmw.body.steeringwheelcomfort.SteeringWheelClimate": {
+      "heatingState": "rs"
     }
   },
   "screens": [
@@ -307,6 +310,22 @@
     {
       "key": "gapRel",
       "label": "Following distance widget: closing speed",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "wheelTelltale",
+      "label": "Heated steering wheel telltale (beside the panel)",
       "type": "choice",
       "default": "on",
       "options": [

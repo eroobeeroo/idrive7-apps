@@ -18,6 +18,8 @@ A small panel of live values over the Waze map in the instrument cluster or on t
   pulling away: blue; Settings > closing speed off hides it). On the HUD at the top right of the map, right of
   the turn signal arrows; on the cluster at the map's top right, 1.4 times the HUD size (bottom right with the panel at the top).
   Shown only while there is a car ahead.
+- **Heated steering wheel telltale:** a small amber wheel with heat waves just left of the panel while the
+  steering wheel heating is on, gone when it's off (Settings > Heated steering wheel telltale).
 - **Up to four items** on the panel (Settings > Panel: first to fourth item). Optionally (Settings > Thin kW bar along the
   bottom) a slim centre-zero kW bar runs just under the panel, clear of its values, the width of all the
   slots (whether or not one of them is the kW meter): use to the right, recuperation to the left in green.

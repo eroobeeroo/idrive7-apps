@@ -87,7 +87,7 @@ mgu.run({
          * The head unit's current user account (SessionManager.currentUserAccountReference: a getter only, read
          * every 5 s). Each driver keeps their own PROFILE_KEYS in profiles.json: a change is kept for the driver at
          * the time, and a driver seen again gets theirs back; one seen for the first time keeps what is set. */
-        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'slot4', 'gapWidget', 'gapRel', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
+        const PROFILE_KEYS = ['show', 'place', 'slot1', 'slot2', 'slot3', 'slot4', 'gapWidget', 'gapRel', 'wheelTelltale', 'bar', 'turnSignals', 'hudBrightness', 'nightDim'];
         const PROFILE_FILE = path.join(ctx.dataDir, 'profiles.json');
         let profiles = {}, applying = false;
         try { profiles = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8')) || {}; } catch (e) { /* none yet */ }
@@ -151,6 +151,24 @@ mgu.run({
             }, 'speed');
         }
         const kmhNow = () => (Date.now() - (live.kmhT || 0) < 3000 ? live.kmh : null);
+
+        /* ---------- heated steering wheel: on or off, for the telltale beside the panel ----------
+         * heatingState (as eDrive Live reads it): notified, and read again every 15 s while the car is on.
+         * Listened to only once the telltale is on and the car is on. */
+        let wheelOn = false;
+        function wantWheel() {
+            if (wheelOn || awake.parked() || settings.get('wheelTelltale') === 'off') return;
+            wheelOn = true;
+            watch('de.bmw.body.steeringwheelcomfort.SteeringWheelClimate', {
+                heatingState: (v) => {
+                    // the first 'heating' anywhere in it (as eDrive Live reads it: the car may wrap it in a list)
+                    const find = (o) => { if (!o || typeof o !== 'object') return undefined; if ('heating' in o) return o.heating;
+                        for (const k of Object.keys(o)) { const r = find(o[k]); if (r !== undefined) return r; } return undefined; };
+                    const h = typeof v === 'boolean' ? v : find(v);
+                    if (typeof h === 'boolean') { live.wheelHeat = h; log.info('steering wheel heating ' + (h ? 'on' : 'off')); }
+                },
+            }, 'steering wheel heating', { pollMs: 15000, active: () => !awake.parked() });
+        }
 
         /* ---------- what the panel shows ---------- */
         /** The four slots in order: 'power' (the kW meter) or a value's name; none and repeats left out. */
@@ -228,6 +246,8 @@ mgu.run({
             /** Parked (locked, nobody in it): the overlay hides regardless of lingering values or targets, so it
              * never keeps a slot that would hold cluster-render on the KOMBI and stop the car sleeping. */
             parked: () => awake.parked(),
+            /** The heated steering wheel telltale: true while the steering wheel heating is on. */
+            wheelHeat: () => { if (settings.get('wheelTelltale') === 'off') return false; wantWheel(); return live.wheelHeat === true; },
             /** The following distance widget: the gap to the car ahead now ({ gapM, sec, relKmh }) or null. */
             gap: () => { if ((settings.get('gapWidget') || 'off') === 'off') return null; wantGap(); return gap.now(kmhNow()); },
         };
@@ -268,7 +288,9 @@ mgu.run({
                 ['Values', chosen().map((k) => { const v = valueNow(k); return ((v && v.label) || VALUES[k].label) + ' ' + (v ? (G.isNum(v.c) ? temp(v.c) : v.text) + ' from ' + v.src : 'no reading'); }).join('   ·   ') || 'none chosen'],
                 ['Turn signals', st('turn signals') + (live.indicator !== 'off' ? ' (now ' + live.indicator + ')' : '')
                     + '   ·   Day / night: ' + (live.night === null ? st('day / night') + ', none received' : live.night ? 'night' : 'day')
-                    + '   ·   Driver profile: ' + (live.profile || (st('driver profile') === 'subscribed' ? 'none read yet' : st('driver profile')))],
+                    + '   ·   Driver profile: ' + (live.profile || (st('driver profile') === 'subscribed' ? 'none read yet' : st('driver profile')))
+                    + (settings.get('wheelTelltale') === 'off' ? '' : '   ·   Wheel heating: ' + (src.wheelHeat() ? 'on'
+                        : live.wheelHeat === false ? 'off' : st('steering wheel heating')))],
             ];
             lines.forEach(([k, v], i) => {
                 cv.text(k, 48, 300 + i * 40, 20, t.dim, { font: 'bold' });

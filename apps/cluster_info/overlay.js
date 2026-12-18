@@ -49,7 +49,9 @@ const BLINK_ON_MS = 335, BLINK_OFF_MS = 303, BLINK_LEAD_MS = 40;
 const ARROW_TICK_MS = 25;        // (the flash edges within 25 ms of the cluster's)
 // the following distance widget (its own spot): this size on the HUD, GAP_CLUSTER times it on the cluster;
 // on the HUD at the top right of the map, right of the turn signal arrows (they end at x 451)
-const GAP = { w: 192, h: 68 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
+const GAP = { w: 160, h: 52 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
+// the heated steering wheel telltale: a small square just left of the panel (right of it if no room)
+const WHEEL = { hud: 26, cluster: 34, gap: 6 };
 
 /** The map's rectangle on a target, as waze-on-cluster places it (map_feed.cpp quad, map_quad): on the HUD
  *  moved by its offset (hud_x, hud_y in status.json, already held inside the scene there), held inside here too. */
@@ -201,6 +203,34 @@ function gapRect(r, target, panelTop, avoid) {
     return { x, y, w, h };
 }
 
+/**
+ * The heated steering wheel telltale's place beside the panel b ({ x, y, w, h }) inside the map r: left of it,
+ * centred on it, or right of it when the map has no room on the left.
+ */
+function wheelRect(b, r, target) {
+    if (!b) return null;
+    const s = target === 'hud' ? WHEEL.hud : WHEEL.cluster;
+    let x = b.x - WHEEL.gap - s;
+    if (r && x < r.x) x = b.x + b.w + WHEEL.gap;
+    return { x, y: Math.round(b.y + (b.h - s) / 2), w: s, h: s };
+}
+
+/** Draws the telltale: a dark rounded square, a steering wheel and three heat waves above it, in col. */
+function drawWheel(cv, col) {
+    const s = cv.w;
+    cv.clear([0, 0, 0, 0]);
+    cv.roundRect(0, 0, s, s, s * 0.24, [8, 9, 12, 190]);
+    const cx = s / 2, cy = s * 0.63, R = s * 0.3, lw = Math.max(1.5, s * 0.075);
+    cv.arc(cx, cy, R - lw, R, 0, 360, col);                         // the rim
+    cv.circle(cx, cy, s * 0.07, col);                               // the hub
+    cv.line(cx - R + lw / 2, cy, cx + R - lw / 2, cy, lw, col);     // the spokes: across and down
+    cv.line(cx, cy, cx, cy + R - lw / 2, lw, col);
+    [-1, 0, 1].forEach((k) => {                                    // heat waves above the wheel
+        const x = cx + k * s * 0.2, y0 = s * 0.09, y1 = s * 0.27, w = s * 0.045;
+        cv.polyline([[x, y1], [x - w, (y0 * 2 + y1 * 3) / 5 + 0.5], [x + w, (y0 * 3 + y1 * 2) / 5], [x, y0]], Math.max(1.2, s * 0.06), col);
+    });
+}
+
 /** The space any panel at the bottom of the map can take on a target (whatever its items): { x, y, w, h }. */
 function panelSpan(r, target) {
     if (!r) return null;
@@ -213,39 +243,36 @@ function panelSpan(r, target) {
 }
 
 /**
- * Draws the following distance widget: dark rounded backdrop; the rear of a car with two distance bars at the
- * left; the seconds behind (or, slow, the distance) large at the right, its unit small after it; below, the
- * distance and the closing speed. p: widgetParts() (headway.js); rel false: no closing speed.
+ * Draws the following distance widget: dark rounded backdrop; two lines of one size: a small car ahead (from
+ * behind) and the seconds behind it (or, slow, the distance); below, the distance and the closing speed.
+ * p: widgetParts() (headway.js); rel false: no closing speed.
  */
 function drawGap(cv, t, p, rel) {
     const W = cv.w, h = cv.h;
     cv.clear([0, 0, 0, 0]);
     if (!p) return;
-    cv.roundRect(0, 0, W, h, h * 0.32, [8, 9, 12, 190]);
+    cv.roundRect(0, 0, W, h, h * 0.3, [8, 9, 12, 190]);
     const col = p.level === 'crit' ? (t.crit || t.warn) : p.level === 'warn' ? t.warn : t.text;
-    // the car ahead, from behind: roof, body, a dark rear window, wheels; two bars for the gap below it
-    const u = h / 50, ix = Math.round(9 * u), iy = Math.round(6 * u);
-    cv.roundRect(ix + 4 * u, iy, 14 * u, 6 * u, 2 * u, col);
-    cv.roundRect(ix, iy + 5 * u, 22 * u, 8 * u, 2 * u, col);
-    cv.fillRect(ix + 6 * u, iy + 1.5 * u, 10 * u, 3 * u, [8, 9, 12, 255]);
-    cv.fillRect(ix + 2 * u, iy + 13 * u, 4 * u, 3 * u, col);
-    cv.fillRect(ix + 16 * u, iy + 13 * u, 4 * u, 3 * u, col);
-    cv.fillRect(ix + 3 * u, iy + 19 * u, 16 * u, 2 * u, withAlpha(col, 0.7));
-    cv.fillRect(ix, iy + 24 * u, 22 * u, 2 * u, withAlpha(col, 0.45));
-    // the main value at the right, its unit after it
-    const pad = Math.round(h * 0.16), big = Math.round(h * 0.62), small = Math.round(h * 0.3);
-    const uw = cv.textWidth(p.unit, small, { font: 'bold' });
-    cv.text(p.unit, W - pad, Math.round(h * 0.56), small, t.dim, { font: 'bold', align: 'right', literal: true });
-    cv.text(p.main, W - pad - uw - Math.round(h * 0.05), Math.round(h * 0.56), big, col, { font: 'bold', align: 'right', literal: true });
-    // below: the distance (when the main value is the time) and the closing speed
-    const row = Math.round(h * 0.9), rs = Math.round(h * 0.31);
+    // both lines one size; the first: a small car ahead (from behind) at the left, the seconds (or, slow, the
+    // distance) at the right; the second: the distance and the closing speed
+    const fs = Math.round(h * 0.4), pad = Math.round(h * 0.2), r1 = Math.round(h * 0.45), r2 = Math.round(h * 0.89);
+    const u = h / 52, ix = pad, iy = Math.round(r1 - 15 * u);
+    cv.roundRect(ix + 3 * u, iy, 10 * u, 5 * u, 1.5 * u, col);
+    cv.roundRect(ix, iy + 4 * u, 16 * u, 6 * u, 1.5 * u, col);
+    cv.fillRect(ix + 4.5 * u, iy + 1.2 * u, 7 * u, 2.4 * u, [8, 9, 12, 255]);
+    cv.fillRect(ix + 1.5 * u, iy + 10 * u, 3 * u, 2.5 * u, col);
+    cv.fillRect(ix + 11.5 * u, iy + 10 * u, 3 * u, 2.5 * u, col);
+    const o = { font: 'bold', align: 'right', literal: true };
+    const uw = cv.textWidth(p.unit, fs, { font: 'bold' });
+    cv.text(p.unit, W - pad, r1, fs, t.dim, o);
+    cv.text(p.main, W - pad - uw - Math.round(fs * 0.25), r1, fs, col, o);
     let x = W - pad;
     if (rel !== false && p.rel) {
         const rc = p.relLevel === 'crit' ? (t.crit || t.warn) : p.relLevel === 'warn' ? t.warn : (t.cold || t.dim);
-        cv.text(p.rel, x, row, rs, rc, { font: 'bold', align: 'right', literal: true });
-        x -= cv.textWidth(p.rel, rs, { font: 'bold' }) + Math.round(8 * u);
+        cv.text(p.rel, x, r2, fs, rc, o);
+        x -= cv.textWidth(p.rel, fs, { font: 'bold' }) + Math.round(fs * 0.5);
     }
-    if (p.dist) cv.text(p.dist, x, row, rs, t.dim, { font: 'bold', align: 'right', literal: true });
+    if (p.dist) cv.text(p.dist, x, r2, fs, t.dim, o);
 }
 
 /**
@@ -427,6 +454,41 @@ function startOverlay(ctx, lv, opts) {
     function hide() {
         if (cr && ref && visible) cr.set(ref, { visible: false });
         visible = false;
+        hideWheel();
+    }
+
+    /* ---------- the heated steering wheel telltale: beside the panel while the heating is on ----------
+     * lv.wheelHeat(): true while the steering wheel heating is on (setting wheelTelltale on). */
+    let box = null;                                          // where the panel is now: { target, r, x, y, w, h }
+    const wh = { ref: 0, geo: '', shown: false, key: '', cv: null, opacity: 1 };
+    function hideWheel() {
+        if (cr && wh.ref && wh.shown) cr.set(wh.ref, { visible: false });
+        wh.shown = false;
+    }
+    function wheelTick(t) {
+        const on = !!(lv.wheelHeat && lv.wheelHeat());
+        if (!on || !box || !visible) return hideWheel();
+        const b = wheelRect(box, box.r, box.target);
+        const geoW = [box.target, b.x, b.y, b.w].join(',');
+        if (geoW !== wh.geo || !wh.ref) {
+            if (wh.ref) cr.drop(wh.ref);
+            wh.geo = geoW; wh.shown = false; wh.key = '';
+            wh.cv = new Canvas(b.w, b.h);
+            wh.opacity = box.target === 'hud' ? hudOpacity() : 1;
+            wh.ref = cr.image({ target: box.target, klass: 'overlay', z: 10, x: b.x, y: b.y, w: b.w, h: b.h, iw: b.w, ih: b.h, visible: false, opacity: wh.opacity });
+            if (!wh.ref) { warnOnce('the renderer refused the steering wheel telltale'); return undefined; }
+        }
+        const op = box.target === 'hud' ? hudOpacity() : 1;
+        if (op !== wh.opacity) { wh.opacity = op; cr.set(wh.ref, { opacity: op }); }
+        const col = t.warn || [255, 170, 0, 255], key = String(col);
+        if (key !== wh.key) {
+            wh.key = key;
+            drawWheel(wh.cv, col);
+            const d = wh.cv.d;
+            cr.pixels(wh.ref, null, Buffer.from(d.buffer, d.byteOffset, d.length));
+        }
+        if (!wh.shown) { cr.set(wh.ref, { visible: true }); wh.shown = true; }
+        return undefined;
     }
 
     /** The layer for the map's current place; a new one when its size or place changed. */
@@ -440,6 +502,7 @@ function startOverlay(ctx, lv, opts) {
         if (!r) return 0;
         const b = badgeRect(r, where(), pl.target, nExtras, hasPower, !!(lv.underOn && lv.underOn(pl.target)));
         const key = [pl.target, b.x, b.y, b.w, b.h, b.ph].join(',');
+        box = { target: pl.target, r, x: b.x, y: b.y, w: b.w, h: b.h };
         if (key === geo && ref) return ref;
         if (!client()) return 0;
         if (ref) cr.drop(ref);
@@ -472,7 +535,7 @@ function startOverlay(ctx, lv, opts) {
         const tm = now();
         // a new reading drawn at once (the next frame); otherwise only every UPDATE_MS
         const key = (pw ? Math.round(pw.kw * 10) + (pw.old ? 'o' : '') + (pw.bar ? 'b' : '') : '') + '|' + extras.map((e) => e.text).join('|') + '|' + JSON.stringify(under || null);
-        if (visible && key === lastKey && tm - lastT < UPDATE_MS - 40) return undefined;    // (the draw timer's jitter)
+        if (visible && key === lastKey && tm - lastT < UPDATE_MS - 40) return wheelTick(t);    // (the draw timer's jitter)
         lastT = tm; lastKey = key;
         const lim = (lv.limits && lv.limits()) || {};
         const outMax = G.isNum(lim.outMax) && lim.outMax > 0 ? lim.outMax : 100, inMax = G.isNum(lim.inMax) && lim.inMax > 0 ? lim.inMax : outMax * 0.5;
@@ -488,6 +551,7 @@ function startOverlay(ctx, lv, opts) {
             if (rects) { cr.pixels(ref, rects, packRects(d, cv.w, rects)); last.set(d); }
         }
         if (!visible) { cr.set(ref, { visible: true }); visible = true; }
+        wheelTick(t);
         return undefined;
     }
 
@@ -612,6 +676,8 @@ function startOverlay(ctx, lv, opts) {
         /** The Waze map as status.json says: { showing, target, pct }. */
         map: () => Object.assign({}, map),
         stop() { ci(poll); ci(draw); ci(arrowTimer); ci(gapTimer); if (watcher) watcher.close(); hide(); hideArrows(); Object.keys(gaps).forEach(hideGap); if (cr) cr.close(); },
+        /** The heated steering wheel telltale: { shown, ref }. */
+        wheelTelltale: () => ({ shown: wh.shown, ref: wh.ref }),
         /** The following distance widget: { target: { shown, ref } }. */
         gapWidget: () => { const o = {}; Object.keys(gaps).forEach((k) => { o[k] = { shown: gaps[k].shown, ref: gaps[k].ref }; }); return o; },
         _gapTick: gapTick,
@@ -627,4 +693,4 @@ function startOverlay(ctx, lv, opts) {
     };
 }
 
-module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip, gapRect, drawGap, panelSpan, GAP };
+module.exports = { startOverlay, mapRect, badgeRect, drawBadge, drawArrow, changed, parseStatus, underStrip, gapRect, drawGap, panelSpan, GAP, wheelRect, drawWheel, WHEEL };
