@@ -49,7 +49,7 @@ const BLINK_ON_MS = 335, BLINK_OFF_MS = 303, BLINK_LEAD_MS = 40;
 const ARROW_TICK_MS = 25;        // (the flash edges within 25 ms of the cluster's)
 // the following distance widget (its own spot): this size on the HUD, GAP_CLUSTER times it on the cluster;
 // on the HUD at the top right of the map, right of the turn signal arrows (they end at x 451)
-const GAP = { w: 160, h: 52 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
+const GAP = { w: 160, h: 62 }, GAP_CLUSTER = 1.4, GAP_TICK_MS = 100;
 // the heated steering wheel telltale: a small square just left of the panel (right of it if no room)
 const WHEEL = { hud: 26, cluster: 34, gap: 6 };
 
@@ -215,7 +215,7 @@ function wheelRect(b, r, target) {
     return { x, y: Math.round(b.y + (b.h - s) / 2), w: s, h: s };
 }
 
-/** Draws the telltale: a dark rounded square, a steering wheel and three heat waves above it, in col. */
+/** Draws the telltale: a dark rounded square, a steering wheel and three heat waves above it, in col (red). */
 function drawWheel(cv, col) {
     const s = cv.w;
     cv.clear([0, 0, 0, 0]);
@@ -243,8 +243,8 @@ function panelSpan(r, target) {
 }
 
 /**
- * Draws the following distance widget: dark rounded backdrop; two lines of one size: a small car ahead (from
- * behind) and the seconds behind it (or, slow, the distance); below, the distance and the closing speed.
+ * Draws the following distance widget: dark rounded backdrop; a small car ahead (from behind) and the seconds
+ * behind it (or, slow, the distance); below, smaller, the distance and the closing speed.
  * p: widgetParts() (headway.js); rel false: no closing speed.
  */
 function drawGap(cv, t, p, rel) {
@@ -253,19 +253,20 @@ function drawGap(cv, t, p, rel) {
     if (!p) return;
     cv.roundRect(0, 0, W, h, h * 0.3, [8, 9, 12, 190]);
     const col = p.level === 'crit' ? (t.crit || t.warn) : p.level === 'warn' ? t.warn : t.text;
-    // both lines one size; the first: a small car ahead (from behind) at the left, the seconds (or, slow, the
-    // distance) at the right; the second: the distance and the closing speed
-    const fs = Math.round(h * 0.4), pad = Math.round(h * 0.2), r1 = Math.round(h * 0.45), r2 = Math.round(h * 0.89);
-    const u = h / 52, ix = pad, iy = Math.round(r1 - 15 * u);
+    // the first line: a small car ahead (from behind) at the left, the seconds (or, slow, the distance) at the
+    // right, half again the size of the second: the distance and the closing speed
+    const f1 = Math.round(h * 0.5), fs = Math.round(h * 0.34), pad = Math.round(h * 0.17);
+    const r1 = Math.round(h * 0.54), r2 = Math.round(h * 0.9);
+    const u = h / 62, ix = pad, iy = Math.round(r1 - 15 * u);
     cv.roundRect(ix + 3 * u, iy, 10 * u, 5 * u, 1.5 * u, col);
     cv.roundRect(ix, iy + 4 * u, 16 * u, 6 * u, 1.5 * u, col);
     cv.fillRect(ix + 4.5 * u, iy + 1.2 * u, 7 * u, 2.4 * u, [8, 9, 12, 255]);
     cv.fillRect(ix + 1.5 * u, iy + 10 * u, 3 * u, 2.5 * u, col);
     cv.fillRect(ix + 11.5 * u, iy + 10 * u, 3 * u, 2.5 * u, col);
     const o = { font: 'bold', align: 'right', literal: true };
-    const uw = cv.textWidth(p.unit, fs, { font: 'bold' });
-    cv.text(p.unit, W - pad, r1, fs, t.dim, o);
-    cv.text(p.main, W - pad - uw - Math.round(fs * 0.25), r1, fs, col, o);
+    const uw = cv.textWidth(p.unit, f1, { font: 'bold' });
+    cv.text(p.unit, W - pad, r1, f1, t.dim, o);
+    cv.text(p.main, W - pad - uw - Math.round(f1 * 0.2), r1, f1, col, o);
     let x = W - pad;
     if (rel !== false && p.rel) {
         const rc = p.relLevel === 'crit' ? (t.crit || t.warn) : p.relLevel === 'warn' ? t.warn : (t.cold || t.dim);
@@ -480,7 +481,7 @@ function startOverlay(ctx, lv, opts) {
         }
         const op = box.target === 'hud' ? hudOpacity() : 1;
         if (op !== wh.opacity) { wh.opacity = op; cr.set(wh.ref, { opacity: op }); }
-        const col = t.warn || [255, 170, 0, 255], key = String(col);
+        const col = t.crit || [235, 40, 40, 255], key = String(col);     // red: seen at a glance
         if (key !== wh.key) {
             wh.key = key;
             drawWheel(wh.cv, col);

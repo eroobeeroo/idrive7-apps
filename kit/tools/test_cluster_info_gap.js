@@ -27,7 +27,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 
 /* ---------- where it sits ---------- */
 check('HUD: top right of the standard map, right of the turn signal arrows (they end at x 451)', () => {
-    assert.deepStrictEqual(gapRect(mapRect('hud', 0), 'hud', false), { x: 461, y: 144, w: 160, h: 52 });
+    assert.deepStrictEqual(gapRect(mapRect('hud', 0), 'hud', false), { x: 461, y: 144, w: 160, h: 62 });
 });
 check('HUD, every map size: inside what the HUD shows, clear of the arrows and of the panel at the bottom', () => {
     [0, 40, 60, 70, 85].forEach((pct) => {
@@ -46,7 +46,7 @@ check('panel at the top: the widget goes to the bottom right, clear of it', () =
     });
 });
 check('cluster: 1.4 times the HUD size, 32 in from the map\'s top right', () => {
-    assert.deepStrictEqual(gapRect(mapRect('map', 0), 'map', false), { x: 832, y: 32, w: 224, h: 72 });
+    assert.deepStrictEqual(gapRect(mapRect('map', 0), 'map', false), { x: 832, y: 32, w: 224, h: 86 });
     const r = mapRect('panel', 0), g = gapRect(r, 'panel', false);
     assert.strictEqual(g.x + g.w, r.x + r.w - 32); assert.strictEqual(g.y, r.y + 32);
 });
@@ -71,19 +71,19 @@ check('closing speed from the gap: 0.5 m less every 0.3 s = 6 km/h closing; anot
     assert.strictEqual(h.now(100).relKmh, null);
 });
 check('drawn: backdrop with clear corners, the main value in the warning colour when close', () => {
-    const cv = new Canvas(160, 52);
+    const cv = new Canvas(160, 62);
     drawGap(cv, theme, H.widgetParts({ gapM: 18, sec: 0.8, relKmh: -19 }, true), true);
     assert.strictEqual(cv.d[3], 0, 'corner transparent');
-    assert(cv.d[(26 * 160 + 80) * 4 + 3] > 150, 'middle covered');
-    const blank = new Canvas(160, 52);
+    assert(cv.d[(31 * 160 + 80) * 4 + 3] > 150, 'middle covered');
+    const blank = new Canvas(160, 62);
     drawGap(blank, theme, null, true);
     assert(blank.d.every((v) => v === 0), 'nobody ahead: nothing');
 });
 
-check('the widget: both lines one size, the seconds no taller than the line below', () => {
+check('the widget: the seconds line between the sizes, the line below as before', () => {
     const src = fs.readFileSync(path.join(ROOT, 'apps', 'cluster_info', 'overlay.js'), 'utf8');
     const body = src.slice(src.indexOf('function drawGap('), src.indexOf('function drawGap(') + 2500);
-    assert(/cv\.text\(p\.main, [^;]*, fs, col/.test(body) && /cv\.text\(p\.rel, x, r2, fs,/.test(body) && /cv\.text\(p\.dist, x, r2, fs,/.test(body));
+    assert(/cv\.text\(p\.main, [^;]*, f1, col/.test(body) && /cv\.text\(p\.rel, x, r2, fs,/.test(body) && /cv\.text\(p\.dist, x, r2, fs,/.test(body));
 });
 
 /* ---------- the heated steering wheel telltale ---------- */
@@ -95,13 +95,13 @@ check('telltale: just left of the panel, centred on it; right of it when the map
     const tight = wheelRect({ x: r.x + 10, y: 300, w: 200, h: 60 }, r, 'map');
     assert.strictEqual(tight.x, r.x + 10 + 200 + 6);
 });
-check('telltale drawn: dark square, amber wheel, clear corners', () => {
+check('telltale drawn: dark square, red wheel, clear corners', () => {
     const cv = new Canvas(34, 34);
-    drawWheel(cv, theme.warn);
+    drawWheel(cv, theme.crit);
     assert.strictEqual(cv.d[3], 0);
     const px = (x, y) => Array.from(cv.d.slice((y * 34 + x) * 4, (y * 34 + x) * 4 + 3));
     const hub = px(17, Math.round(34 * 0.63));
-    assert(hub[0] > 200 && hub[1] > 120 && hub[2] < 100, 'the hub in amber: ' + hub);
+    assert(hub[0] > 180 && hub[1] < 100 && hub[2] < 100, 'the hub in red: ' + hub);
 });
 
 /* ---------- its layer ---------- */
@@ -142,7 +142,7 @@ class FakeCR extends EventEmitter {
         const w = ov.gapWidget();
         assert(w.hud && w.hud.shown);
         const l = cr.layers.get(w.hud.ref);
-        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h, l.visible], ['hud', 461, 144, 160, 52, true]);
+        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h, l.visible], ['hud', 461, 144, 160, 62, true]);
     });
     let n = cr.log.filter((e) => e[0] === 'pixels').length;
     ov._gapTick();
@@ -164,7 +164,7 @@ class FakeCR extends EventEmitter {
         const w = ov.gapWidget();
         assert(w.hud.shown && w.map && w.map.shown);
         const l = cr.layers.get(w.map.ref);
-        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h], ['map', 832, 32, 224, 72]);
+        assert.deepStrictEqual([l.target, l.x, l.y, l.w, l.h], ['map', 832, 32, 224, 86]);
     });
     settings.v.gapWidget = 'off';
     ov._gapTick();
